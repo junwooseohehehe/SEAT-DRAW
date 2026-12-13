@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEAT DRAW - 모둠 추첨</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="page">
+    <header class="top">
+      <div class="logo-mark">S</div>
+      <div class="brand">
+        <div class="eyebrow">CLASSROOM RANDOMIZER</div>
+        <h1>SEAT DRAW</h1>
+      </div>
+      <div class="top-pill">모둠 추첨기</div>
+    </header>
+
+    <section class="intro">
+      <div class="intro-copy">
+        <div class="eyebrow light">FAIR · SIMPLE · RANDOM</div>
+        <h2>오늘의 모둠,<br><span>운명에 맡겨봐!</span></h2>
+        <p>학생 번호를 무작위로 섞어 모둠을 만들어 줍니다.</p>
+      </div>
+      <div class="decor" aria-hidden="true">
+        <div class="decor-card card-a">07</div>
+        <div class="decor-card card-b">12</div>
+        <div class="decor-card card-c">03</div>
+        <div class="spark">✦</div>
+      </div>
+    </section>
+
+    <section class="setup panel">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">STEP 01</div>
+          <h3>추첨 설정</h3>
+        </div>
+        <span class="setting-icon">⚙</span>
+      </div>
+
+      <div class="fields">
+        <label class="field">
+          <span>전체 학생 수 <small>명</small></span>
+          <input id="total" type="number" min="1" max="200" value="31">
+        </label>
+        <label class="field">
+          <span>모둠 개수 <small>개</small></span>
+          <input id="groups" type="number" min="1" max="50" value="6">
+        </label>
+        <label class="field">
+          <span>모둠당 인원 <small>명</small></span>
+          <input id="perGroup" type="number" min="1" max="50" value="5">
+        </label>
+      </div>
+
+      <div class="notice">
+        <span class="notice-icon">i</span>
+        <span>앞 모둠부터 설정한 인원만큼 배정하고, 남은 학생은 마지막 모둠에 모두 배정합니다.</span>
+      </div>
+
+      <button id="drawButton" class="draw-button">
+        <span class="button-symbol">✦</span>
+        <span>랜덤으로 모둠 뽑기</span>
+        <span class="button-arrow">→</span>
+      </button>
+      <p id="error" class="error" role="alert"></p>
+    </section>
+
+    <section id="resultSection" class="results" hidden>
+      <div class="result-heading">
+        <div>
+          <div class="eyebrow">STEP 02</div>
+          <h3>추첨 결과</h3>
+          <p id="summary">총 31명 · 6개 모둠</p>
+        </div>
+        <button id="againButton" class="again-button">↻ 다시 뽑기</button>
+      </div>
+      <div id="groupGrid" class="group-grid"></div>
+      <div class="result-footer">
+        <span>✦ 모든 학생이 한 번씩 배정되었어요.</span>
+        <button id="printButton" class="print-button">결과 인쇄</button>
+      </div>
+    </section>
+
+    <footer>SEAT DRAW <span>·</span> MAKE YOUR CLASS RANDOM</footer>
+  </main>
+  <script>
+    const totalInput = document.getElementById("total");
+    const groupsInput = document.getElementById("groups");
+    const perGroupInput = document.getElementById("perGroup");
+    const drawButton = document.getElementById("drawButton");
+    const againButton = document.getElementById("againButton");
+    const errorBox = document.getElementById("error");
+    const resultSection = document.getElementById("resultSection");
+    const groupGrid = document.getElementById("groupGrid");
+    const summary = document.getElementById("summary");
+
+    async function drawGroups() {
+      errorBox.textContent = "";
+      drawButton.classList.add("loading");
+      drawButton.disabled = true;
+      drawButton.querySelector("span:nth-child(2)").textContent = "번호 섞는 중...";
+
+      try {
+        const response = await fetch("/draw", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            total: totalInput.value,
+            groups: groupsInput.value,
+            per_group: perGroupInput.value
+          })
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "추첨 중 문제가 발생했어요.");
+        }
+
+        showResults(data.result);
+      } catch (error) {
+        errorBox.textContent = error.message;
+      } finally {
+        drawButton.classList.remove("loading");
+        drawButton.disabled = false;
+        drawButton.querySelector("span:nth-child(2)").textContent = "랜덤으로 모둠 뽑기";
+      }
+    }
+
+    function showResults(groups) {
+      groupGrid.innerHTML = "";
+      const total = groups.reduce((sum, group) => sum + group.members.length, 0);
+      summary.textContent = `총 ${total}명 · ${groups.length}개 모둠`;
+
+      groups.forEach((group, index) => {
+        const card = document.createElement("article");
+        card.className = "group-card";
+        card.style.animationDelay = `${index * 65}ms`;
+
+        const heading = document.createElement("div");
+        heading.className = "group-card-heading";
+
+        const title = document.createElement("h4");
+        title.textContent = group.name;
+
+        const count = document.createElement("span");
+        count.className = "member-count";
+        count.textContent = `${group.members.length}명`;
+
+        heading.append(title, count);
+
+        const members = document.createElement("div");
+        members.className = "members";
+        group.members.forEach(number => {
+          const chip = document.createElement("span");
+          chip.className = "member-chip";
+          chip.textContent = `${number}번`;
+          members.appendChild(chip);
+        });
+
+        card.append(heading, members);
+        groupGrid.appendChild(card);
+      });
+
+      resultSection.hidden = false;
+      resultSection.scrollIntoView({behavior: "smooth", block: "start"});
+    }
+
+    drawButton.addEventListener("click", drawGroups);
+    againButton.addEventListener("click", drawGroups);
+    document.getElementById("printButton").addEventListener("click", () => window.print());
+  </script>
+</body>
+</html>
